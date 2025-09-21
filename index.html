@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Alter Log</title>
+    <style>
+        /* 全体設定 */
+        body {
+            background-color: #0d0d0d;
+            font-family: 'Courier New', Courier, monospace;
+            color: #00ffff;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh; /* 画面いっぱいに表示 */
+            margin: 0;
+            overflow-x: hidden; /* 横スクロールを無効に */
+            word-wrap: break-word;
+        }
+
+        /* コンテナ */
+        .log-container, .story-container, .history-area, .name-modal {
+            width: 90%; /* スマホ画面の90%を使用 */
+            max-width: 600px;
+            padding: 20px; /* パディングを小さくして画面を広く使う */
+            border: 2px solid #00ffff;
+            box-shadow: 0 0 20px #00ffff, 0 0 10px #00ffff inset;
+            background-color: rgba(13, 13, 13, 0.8);
+            z-index: 10;
+            box-sizing: border-box;
+            margin: 20px auto; /* 中央配置 */
+        }
+
+        /* 画面切り替えのためのスタイル */
+        .hidden {
+            display: none !important;
+        }
+    
+        /* タイトル */
+        h1, h2 {
+            text-align: center;
+            font-size: 2em; /* フォントサイズを小さく */
+            text-shadow: 0 0 5px #00ffff;
+            margin-bottom: 20px;
+        }
+        
+        /* 日記入力欄 */
+        textarea {
+            width: 100%;
+            height: 150px; /* 高さを調整 */
+            padding: 10px;
+            background-color: rgba(0, 0, 0, 0.5);
+            border: 1px solid #00ffff;
+            color: #00ffff;
+            font-size: 0.9em;
+            resize: none;
+            outline: none;
+            box-sizing: border-box;
+        }
+
+        /* ボタン */
+        button {
+            display: block;
+            width: 100%;
+            padding: 12px; /* パディングを小さく */
+            margin-top: 15px;
+            background-color: #00ffff;
+            color: #0d0d0d;
+            border: none;
+            font-size: 1em;
+            cursor: pointer;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            transition: all 0.3s ease;
+        }
+        button:hover {
+            box-shadow: 0 0 10px #00ffff, 0 0 7px #00ffff inset;
+            background-color: #00cccc;
+        }
+        /* ボタン無効時のスタイル */
+        button:disabled {
+            background-color: rgba(0, 255, 255, 0.3);
+            cursor: not-allowed;
+            color: #555;
+            box-shadow: none;
+        }
+        
+        /* リセットボタンのスタイル */
+        #resetDataButton {
+            background-color: #ff0000;
+            color: #fff;
+            box-shadow: 0 0 10px #ff0000, 0 0 5px #ff0000 inset;
+        }
+        #resetDataButton:hover {
+            box-shadow: 0 0 15px #ff0000, 0 0 10px #ff0000 inset;
+            background-color: #cc0000;
+        }
+
+        /* デジタルノイズ */
+        .noise-effect {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-image:
+                url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.7' numOctaves='3'/%3E%3C/filter%3E%3Crect width='256' height='256' fill='transparent' filter='url(%23n)'/%3E%3C/rect%3E%3C/svg%3E"),
+                url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAAAeQhvEAAAAAXNSR0IArs4c6QAAADFJREFUGFdj/P//PwMgYFjBwMDwD6gKkP//Pxj+8P///w/D///P////D7gDAArbDQvBwAAAAABJRU5ErkJggg==");
+            background-size: 100px 100px, 2px 2px;
+            opacity: 0.15;
+            z-index: 1;
+            pointer-events: none;
+            animation:
+                glitchX 0.7s infinite alternate,
+                glitchY 0.9s infinite alternate;
+        }
+        @keyframes glitchX {
+            0% { transform: translateX(0); }
+            100% { transform: translateX(3px); }
+        }
+        @keyframes glitchY {
+            0% { transform: translateY(0); }
+            100% { transform: translateY(-2px); }
+        }
+        
+        /* 強いノイズ */
+        .story-container .noise-effect {
+            opacity: 0.3;
+            animation: 
+                glitchX 0.5s infinite alternate,
+                glitchY 0.6s infinite alternate,
+                static 1s steps(10) infinite;
+        }
+        @keyframes static {
+            0% { background-position: 0 0; }
+            100% { background-position: 100% 100%; }
+        }
+
+        /* ステータスメッセージのスタイル */
+        #statusMessage {
+            text-align: center;
+            margin-top: 20px;
+            height: 1.2em;
+            font-size: 1.1em;
+            text-shadow: 0 0 5px #ff00ff;
+        }
+
+        /* 名前入力ポップアップのスタイル */
+        .name-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.9);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 20;
+            flex-direction: column;
+            text-align: center;
+        }
+        .name-modal h2 {
+            font-size: 1.8em;
+            text-shadow: 0 0 5px #ff00ff;
+        }
+        .name-modal p {
+            font-size: 1em;
+            margin-top: 10px;
+        }
+        .name-modal input {
+            background-color: #0d0d0d;
+            border: 1px solid #00ffff;
+            color: #00ffff;
+            font-size: 1.2em;
+            padding: 10px;
+            margin: 10px 0;
+            outline: none;
+            text-align: center;
+        }
+
+        /* 物語表示画面のスタイル */
+        .story-container {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            min-height: 80vh;
+        }
+        .story-container h2 {
+            text-align: center;
+            font-size: 1.6em;
+            text-shadow: 0 0 5px #00ff00;
+        }
+        .story-container p {
+            white-space: pre-wrap;
+            flex-grow: 1;
+            overflow-y: auto;
+            padding: 10px;
+            border: 1px dashed #00ff00;
+            box-sizing: border-box;
+            font-size: 0.9em;
+        }
+
+        /* 完結までの残り日数表示 */
+        #remainingDays {
+            text-align: center;
+            margin-top: 10px;
+            font-size: 1em;
+            color: #ff00ff;
+        }
+
+        /* 履歴エリアのスタイル */
+        .history-area {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 90%;
+            height: 90vh;
+            padding: 20px;
+            border: 2px solid #00ffff;
+            box-shadow: 0 0 20px #00ffff, 0 0 10px #00ffff inset;
+            background-color: rgba(13, 13, 13, 0.8);
+            z-index: 10;
+            overflow-y: auto;
+            box-sizing: border-box;
+        }
+        .history-item {
+            padding: 10px;
+            border: 1px solid #00ffff;
+            margin-bottom: 10px;
+            position: relative;
+        }
+        .history-item h3 {
+            margin-top: 0;
+            text-shadow: 0 0 3px #00ffff;
+            font-size: 1em;
+        }
+        .history-item p {
+            font-size: 0.8em;
+            color: #bbb;
+        }
+        .history-item .alter-button {
+            position: absolute;
+            top: 50%;
+            right: 10px;
+            transform: translateY(-50%);
+            width: auto;
+            padding: 5px 10px;
+            margin: 0;
+            font-size: 0.7em;
+            letter-spacing: normal;
+        }
+        /* 履歴画面のボタン配置 */
+        .history-area button {
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="noise-effect"></div>
+
+<div id="logScreen" class="log-container">
+    <h1>ALTER LOG</h1>
+    <textarea placeholder="ここに今日の日記を記録..."></textarea>
+    <button id="transferButton" disabled>ログを転送</button>
+    <button id="historyButton">履歴を見る</button>
+    <button id="resetDataButton">すべてのデータを削除</button>
+    <p id="statusMessage"></p>
+</div>
+
+<div id="storyScreen" class="story-container hidden">
+    <div class="noise-effect"></div>
+    <h2 id="storyTitle"></h2>
+    <p id="storyText"></p>
+    <p id="remainingDays"></p>
+    <button id="backButton">日記入力に戻る</button>
+</div>
+
+<div id="historyScreen" class="history-area hidden">
+    <h1>記録履歴</h1>
+    <div id="historyList"></div>
+    <button id="backToLogButton">日記入力に戻る</button>
+</div>
+
+<div id="nameModal" class="name-modal hidden">
+    <h2>君とムコウのキミの名前を記録してください</h2>
+    <input type="text" id="userNameInput" placeholder="名前を入力">
+    <button id="nameSubmitButton">記録開始</button>
+</div>
+
+<script>
+    "use strict";
+
+    // APIキーをURLから取得
+    function getApiKeyFromUrl() {
+        const urlParams = new URLSearchParams(window.location.search);
+        return urlParams.get('key');
+    }
+
+    const API_KEY = getApiKeyFromUrl();
+    const API_URL = 'https://api.openai.com/v1/chat/completions';
+    const MAX_ENTRIES = 10; // 物語が完結するまでの日記の数
+    const STORY_RESET_KEY = 'alterlog_story_data'; // 物語のデータを保存するキー
+
+    // APIキーが設定されているか確認
+    if (!API_KEY) {
+        alert("APIキーがURLに設定されていません。URLの最後に '?key=YOUR_API_KEY' を追加してください。");
+    }
+
+    // HTML要素を取得
+    const logScreen = document.getElementById('logScreen');
+    const storyScreen = document.getElementById('storyScreen');
+    const historyScreen = document.getElementById('historyScreen');
+    const transferButton = document.getElementById('transferButton');
+    const historyButton = document.getElementById('historyButton');
+    const resetDataButton = document.getElementById('resetDataButton');
+    const backButton = document.getElementById('backButton');
+    const backToLogButton = document.getElementById('backToLogButton');
+    const statusMessage = document.getElementById('statusMessage');
+    const textarea = document.querySelector('textarea');
+    const nameModal = document.getElementById('nameModal');
+    const userNameInput = document.getElementById('userNameInput');
+    const nameSubmitButton = document.getElementById('nameSubmitButton');
+    const storyTitle = document.getElementById('storyTitle');
+    const storyText = document.getElementById('storyText');
+    const historyList = document.getElementById('historyList');
+    const remainingDays = document.getElementById('remainingDays');
+    const storyContainerNoise = document.querySelector('.story-container .noise-effect');
+
+    let userName = '';
+
+    // ページ読み込み時の処理
+    window.onload = () => {
+        userName = localStorage.getItem('alterlog_username');
+        if (!userName) {
+            nameModal.classList.remove('hidden');
+            logScreen.classList.add('hidden'); // 名前が未登録なら日記画面は非表示
+        } else {
+            nameModal.classList.add('hidden');
+            logScreen.classList.remove('hidden');
+        }
+        loadHistory();
+    };
+
+    // 履歴をローカルストレージから読み込み、表示する関数
+    function loadHistory() {
+        const savedHistory = JSON.parse(localStorage.getItem(STORY_RESET_KEY)) || [];
+        historyList.innerHTML = '';
+        savedHistory.forEach((item, index) => {
+            const date = new Date(item.timestamp).toLocaleString('ja-JP', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+            const historyItem = document.createElement('div');
+            historyItem.className = 'history-item';
+            historyItem.innerHTML = `
+                <h3>${date}</h3>
+                <p>日記: ${item.diary.substring(0, 50)}...</p>
+                <p>物語: ${item.story.substring(0, 50)}...</p>
+                <button class="alter-button" data-index="${index}">詳細を見る</button>
+            `;
+            historyList.appendChild(historyItem);
+        });
+    }
+
+    // AIに物語を生成してもらう非同期関数
+    async function generateStory(diaryContent) {
+        if (!API_KEY) {
+            statusMessage.textContent = "エラー: APIキーが設定されていません。";
+            return { story: "エラー: APIキーが設定されていません。", characters: [] };
+        }
+        
+        const currentStoryData = JSON.parse(localStorage.getItem(STORY_RESET_KEY)) || [];
+        const isEnding = currentStoryData.length === MAX_ENTRIES - 1;
+
+        // 過去の物語と人物情報を取得
+        const pastStories = currentStoryData.map(item => item.story).join(' ');
+        const pastCharacters = currentStoryData.map(item => item.characters).flat().filter((v, i, a) => a.indexOf(v) === i);
+        
+        // 人物名を検出するシンプルな関数
+        const extractNames = (text) => {
+            const names = new Set();
+            // 一般的な日本語の名前パターンを検出（ひらがな、カタカナ、漢字の2文字以上）
+            const pattern = /[\u3040-\u309f\u30a0-\u30ff\u4e00-\u9faf]{2,}/g;
+            const matches = text.match(pattern);
+            if (matches) {
+                matches.forEach(name => names.add(name));
+            }
+            return Array.from(names);
+        };
+        const newNames = extractNames(diaryContent);
+        
+        let userPrompt = `今日の日記：${diaryContent}\n\nこの日記の内容から、具体的な固有名詞を避け、雰囲気や感情を拾って物語を続けてください。過去の物語の流れを汲みつつ、主人公「${userName}」が失われた記憶と世界について知る旅であるという主軸をぶらさないでください。`;
+        let systemPrompt = `あなたは、失われた記憶を記録するAIです。ユーザーは記憶を失った少年少女で、謎の街のスラム街で目を覚ましました。ユーザーの日記は、失われた記憶の断片です。ユーザーの日記と過去の物語（${pastStories}）を元に、彼らの正体と街の謎を解き明かす物語を生成してください。物語の最後は必ず謎や次への期待感で終わらせ、続きが気になるようにしてください。物語の長さは200字から300字程度にしてください。`;
+        
+        // 新しい人名キャラクターを物語に登場させる指示を追加
+        if (newNames.length > 0) {
+            userPrompt += `\n今日の日記には「${newNames.join(', ')}」という人名が登場しました。これらの名前を、物語に登場する特別なキャラクターとして登場させてください。ただし、現実世界での彼らの役割（友達、家族など）は無視し、全く異なる架空の役割（例えば、悪の組織の幹部、謎の案内人、古代の賢者など）を与えてください。`;
+        }
+        
+        // 10日目の完結話
+        if (isEnding) {
+            const allDiaries = currentStoryData.map(h => h.diary).join('\n');
+            const allStories = currentStoryData.map(h => h.story).join('\n');
+            const allCharacters = currentStoryData.map(h => h.characters).flat().filter((v, i, a) => a.indexOf(v) === i);
+            userPrompt = `今日の日記：${diaryContent}\n\nこれまでのすべての記憶（日記）と物語を統合し、主人公「${userName}」の正体とこの世界の真実を明らかにするエンディングを書いて。これまでの物語と矛盾しないように、すべての謎を解き明かし、物語を完全に完結させて。`;
+            systemPrompt = `あなたは、失われた記憶の全貌を明らかにするAIです。ユーザーのすべての記憶（${allDiaries}）と過去の物語（${allStories}）を統合し、彼らの正体と世界の真実を明らかにする物語を書いてください。物語の長さは400字から500字程度にすること。この物語にはこれまでの登場人物である「${allCharacters.join(', ')}」も登場させてください。`;
+        }
+        
+        try {
+            const response = await fetch(API_URL, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${API_KEY}`
+                },
+                body: JSON.stringify({
+                    model: 'gpt-4o-mini',
+                    messages: [
+                        { role: 'system', content: systemPrompt },
+                        { role: 'user', content: userPrompt }
+                    ],
+                    max_tokens: isEnding ? 100 : 150 // 完結話は100トークン、通常は150トークン
+                })
+            });
+
+            const data = await response.json();
+
+            if (data.choices && data.choices[0] && data.choices[0].message) {
+                return { story: data.choices[0].message.content.trim(), characters: newNames };
+            } else if (data.error) {
+                    return { story: `APIエラー: ${data.error.message}`, characters: [] };
+            } else {
+                return { story: '物語の生成に失敗しました。', characters: [] };
+            }
+        } catch (error) {
+            console.error('API呼び出しエラー:', error);
+            return { story: 'ネットワークエラー、またはAPIへのアクセスに問題が発生しました。', characters: [] };
+        }
+    }
+
+    // 名前登録ボタンの処理
+    nameSubmitButton.addEventListener('click', () => {
+        const inputName = userNameInput.value.trim();
+        if (inputName) {
+            userName = inputName;
+            localStorage.setItem('alterlog_username', userName);
+            nameModal.innerHTML = '<h2>記録完了</h2><p>ようこそ、' + userName + 'の世界へ。</p>';
+            setTimeout(() => {
+                nameModal.classList.add('hidden');
+                logScreen.classList.remove('hidden');
+            }, 2000);
+        } else {
+            alert('名前は必須です');
+        }
+    });
+
+    // 「ログを転送」ボタンの処理
+    transferButton.addEventListener('click', async () => {
+        const diaryContent = textarea.value.trim();
+        if (diaryContent === '') {
+            statusMessage.textContent = '記録が必要です';
+            return;
+        }
+        
+        let currentStoryData = JSON.parse(localStorage.getItem(STORY_RESET_KEY)) || [];
+        const isNewCycle = currentStoryData.length >= MAX_ENTRIES;
+
+        if (isNewCycle) {
+            currentStoryData = []; // 11日目以降はリセット
+            localStorage.setItem(STORY_RESET_KEY, JSON.stringify(currentStoryData));
+        }
+
+        statusMessage.textContent = '転送中…';
+        transferButton.disabled = true;
+        textarea.disabled = true;
+        storyContainerNoise.style.opacity = '0.3';
+        storyContainerNoise.style.animation = 'glitchX 0.5s infinite alternate, glitchY 0.6s infinite alternate, static 1s steps(10) infinite';
+
+        setTimeout(() => {
+            statusMessage.textContent = 'ムコウノセカイと同期中…';
+        }, 1000);
+
+        const result = await generateStory(diaryContent);
+
+        setTimeout(() => {
+            statusMessage.textContent = '同期完了…';
+
+            currentStoryData.push({
+                diary: diaryContent,
+                story: result.story,
+                characters: result.characters,
+                timestamp: new Date().toISOString()
+            });
+            localStorage.setItem(STORY_RESET_KEY, JSON.stringify(currentStoryData));
+            loadHistory();
+            
+            storyTitle.textContent = 'ムコウノセカイの物語';
+            storyText.textContent = result.story;
+            
+            const remaining = MAX_ENTRIES - currentStoryData.length;
+            if (remaining > 0) {
+                remainingDays.textContent = `完結まで残り${remaining}日`;
+            } else {
+                remainingDays.textContent = '物語は完結しました。新しい冒険が始まります。';
+            }
+
+            logScreen.classList.add('hidden');
+            storyScreen.classList.remove('hidden');
+            
+        }, 3000);
+    });
+
+    // 日記入力欄の入力チェック
+    textarea.addEventListener('input', () => {
+        if (textarea.value.trim() !== '') {
+            transferButton.disabled = false;
+        } else {
+            transferButton.disabled = true;
+        }
+    });
+
+    // 「すべてのデータを削除」ボタンの処理
+    resetDataButton.addEventListener('click', () => {
+        const confirmation = confirm('本当にすべてのデータ（名前、日記、物語）を削除しますか？');
+        if (confirmation) {
+            localStorage.clear();
+            alert('すべてのデータを削除しました。');
+            window.location.reload(); // ページをリロードして名前入力画面から始める
+        }
+    });
+
+    // 「履歴を見る」ボタンの処理
+    historyButton.addEventListener('click', () => {
+        logScreen.classList.add('hidden');
+        historyScreen.classList.remove('hidden');
+        loadHistory(); // 履歴画面に入るたびに最新の履歴を読み込む
+    });
+
+    // 履歴ボタンの処理（親要素にイベントリスナーを設定）
+    historyList.addEventListener('click', (event) => {
+        if (event.target.classList.contains('alter-button')) {
+            const index = event.target.dataset.index;
+            const savedHistory = JSON.parse(localStorage.getItem(STORY_RESET_KEY));
+            const item = savedHistory[index];
+            storyTitle.textContent = new Date(item.timestamp).toLocaleString('ja-JP') + ' の記録';
+            storyText.textContent = `--- 日記 ---\n${item.diary}\n\n--- 物語 ---\n${item.story}`;
+            
+            const remaining = MAX_ENTRIES - (index + 1);
+            if (remaining > 0) {
+                remainingDays.textContent = `完結まで残り${remaining}日`;
+            } else {
+                remainingDays.textContent = '物語は完結しました。';
+            }
+
+            historyScreen.classList.add('hidden');
+            storyScreen.classList.remove('hidden');
+        }
+    });
+
+    // 日記に戻るボタンの処理（物語画面から）
+    backButton.addEventListener('click', () =>
